@@ -13,6 +13,8 @@ import ro.ubb.map.retea.exceptions.ValidationException;
 import ro.ubb.map.retea.repository.Repository;
 import ro.ubb.map.retea.repository.db.PrietenieDbRepository;
 import ro.ubb.map.retea.repository.db.UtilizatorDbRepository;
+import ro.ubb.map.retea.util.paging.Page;
+import ro.ubb.map.retea.util.paging.Pageable;
 import ro.ubb.map.retea.service.PrietenieService;
 import ro.ubb.map.retea.service.PrietenieServiceImpl;
 import ro.ubb.map.retea.service.UtilizatorService;
@@ -26,6 +28,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -270,5 +273,97 @@ class DbRepositoryTest {
         RepositoryException e = assertThrows(RepositoryException.class, repo::findAll);
         assertTrue(e.getMessage().contains("user sau parola gresita"), e.getMessage());
         assertFalse(e.getMessage().contains(password));
+    }
+
+    // ---- Lab 6: paging ----
+
+    private UtilizatorDbRepository pagingU() {
+        return new UtilizatorDbRepository(new UtilizatorValidator(), url, user, password);
+    }
+
+    private PrietenieDbRepository pagingP() {
+        return new PrietenieDbRepository(new PrietenieValidator(repoU), url, user, password);
+    }
+
+    private static List<Long> ids(Page<Utilizator> page) {
+        return page.getElementsOnPage().stream().map(Utilizator::getId).collect(Collectors.toList());
+    }
+
+    @Test
+    void findAllOnPageDaPaginileInOrdineaIdSiTotalulCorect() {
+        List<Utilizator> toti = java.util.stream.IntStream.rangeClosed(1, 10)
+                .mapToObj(i -> salveaza("P" + i, "N" + i)).collect(Collectors.toList());
+        UtilizatorDbRepository repo = pagingU();
+        assertEquals(List.of(1L, 2L, 3L), ids(repo.findAllOnPage(new Pageable(0, 3))));
+        assertEquals(List.of(4L, 5L, 6L), ids(repo.findAllOnPage(new Pageable(1, 3))));
+        Page<Utilizator> ultima = repo.findAllOnPage(new Pageable(3, 3));
+        assertEquals(List.of(10L), ids(ultima));
+        assertEquals(toti.size(), ultima.getTotalNumberOfElements());
+        assertEquals(4, ultima.getTotalPages(3));
+    }
+
+    @Test
+    void findAllOnPageDupaUltimaEGoalaCuTotalulReal() {
+        salveaza("A", "A");
+        salveaza("B", "B");
+        Page<Utilizator> page = pagingU().findAllOnPage(new Pageable(7, 3));
+        assertTrue(page.getElementsOnPage().isEmpty());
+        assertEquals(2, page.getTotalNumberOfElements());
+    }
+
+    @Test
+    void findAllOnPageFaraUtilizatoriDaTotal0SiPageNullDaIllegalArgument() {
+        assertEquals(0, pagingU().findAllOnPage(new Pageable(0, 3)).getTotalNumberOfElements());
+        assertThrows(IllegalArgumentException.class, () -> pagingU().findAllOnPage(null));
+    }
+
+    @Test
+    void findFriendsOnPageGasestePrieteniiPeAmbeleColoane() {
+        Utilizator a = salveaza("A", "A");
+        Utilizator b = salveaza("B", "B");
+        Utilizator c = salveaza("C", "C");
+        Utilizator d = salveaza("D", "D");
+        salveaza("E", "E");
+        repoP.save(new Prietenie(a.getId(), b.getId()));
+        repoP.save(new Prietenie(b.getId(), c.getId()));
+        repoP.save(new Prietenie(b.getId(), d.getId()));
+        PrietenieDbRepository repo = pagingP();
+        // b appears as id2 (with a) and as id1 (with c and d)
+        Page<Utilizator> prima = repo.findFriendsOnPage(b.getId(), new Pageable(0, 2));
+        assertEquals(List.of(a.getId(), c.getId()), ids(prima));
+        assertEquals(3, prima.getTotalNumberOfElements());
+        assertEquals(List.of(d.getId()), ids(repo.findFriendsOnPage(b.getId(), new Pageable(1, 2))));
+        assertEquals(List.of(b.getId()), ids(repo.findFriendsOnPage(a.getId(), new Pageable(0, 2))));
+    }
+
+    @Test
+    void findFriendsOnPageFaraPrietenieSiDupaUltimaDauPaginaGoala() {
+        Utilizator a = salveaza("A", "A");
+        Utilizator b = salveaza("B", "B");
+        Utilizator singur = salveaza("S", "S");
+        repoP.save(new Prietenie(a.getId(), b.getId()));
+        PrietenieDbRepository repo = pagingP();
+        Page<Utilizator> fara = repo.findFriendsOnPage(singur.getId(), new Pageable(0, 3));
+        assertTrue(fara.getElementsOnPage().isEmpty());
+        assertEquals(0, fara.getTotalNumberOfElements());
+        Page<Utilizator> dupa = repo.findFriendsOnPage(a.getId(), new Pageable(5, 3));
+        assertTrue(dupa.getElementsOnPage().isEmpty());
+        assertEquals(1, dupa.getTotalNumberOfElements());
+    }
+
+    @Test
+    void findFriendsOnPageCuIdNullDaIllegalArgument() {
+        assertThrows(IllegalArgumentException.class, () -> pagingP().findFriendsOnPage(null, new Pageable(0, 3)));
+    }
+
+    @Test
+    void serviciulPagineazaPeBazaDeDate() {
+        UtilizatorService us = new UtilizatorServiceImpl(repoU, repoP);
+        PrietenieService ps = new PrietenieServiceImpl(repoU, repoP);
+        Utilizator a = us.adaugaUtilizator("A", "A");
+        Utilizator b = us.adaugaUtilizator("B", "B");
+        ps.adaugaPrietenie(a.getId(), b.getId());
+        assertEquals(1, us.getUtilizatoriPage(0, 5).getElementsOnPage().stream().limit(1).count());
+        assertEquals(List.of(a.getId()), ids(ps.getPrieteniPage(b.getId(), 0, 5)));
     }
 }
