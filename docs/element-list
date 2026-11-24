@@ -8,4 +8,5 @@ ro.ubb.map.retea.repository.file
 ro.ubb.map.retea.repository.memory
 ro.ubb.map.retea.service
 ro.ubb.map.retea.ui
+ro.ubb.map.retea.util.paging
 ro.ubb.map.retea.validators
