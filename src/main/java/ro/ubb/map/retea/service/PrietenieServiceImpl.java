@@ -6,7 +6,10 @@ import ro.ubb.map.retea.domain.Utilizator;
 import ro.ubb.map.retea.exceptions.EntityNotFoundException;
 import ro.ubb.map.retea.exceptions.ServiceException;
 import ro.ubb.map.retea.exceptions.ValidationException;
+import ro.ubb.map.retea.repository.FriendsPagingRepository;
 import ro.ubb.map.retea.repository.Repository;
+import ro.ubb.map.retea.util.paging.Page;
+import ro.ubb.map.retea.util.paging.Pageable;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -59,6 +62,23 @@ public class PrietenieServiceImpl implements PrietenieService {
     @Override
     public List<Prietenie> getPrietenii() {
         return repoPrietenii.stream().collect(Collectors.toList());
+    }
+
+    /**
+     * {@inheritDoc}
+     * The arguments are checked first, then the user, then the repository type.
+     */
+    @Override
+    public Page<Utilizator> getPrieteniPage(Long userId, int pageNumber, int pageSize) {
+        Pageable pageable = new Pageable(pageNumber, pageSize);
+        if (userId == null) {
+            throw new ValidationException("Id-ul utilizatorului nu poate fi null.");
+        }
+        verificaExista(userId);
+        if (repoPrietenii instanceof FriendsPagingRepository paging) {
+            return paging.findFriendsOnPage(userId, pageable);
+        }
+        throw new UnsupportedOperationException("Paginarea este disponibila doar pentru repository.type=DATABASE.");
     }
 
     private void verificaExista(Long id) {

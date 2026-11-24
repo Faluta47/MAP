@@ -2,7 +2,9 @@ package ro.ubb.map.retea.service;
 
 import ro.ubb.map.retea.domain.Utilizator;
 import ro.ubb.map.retea.exceptions.EntityNotFoundException;
+import ro.ubb.map.retea.exceptions.RepositoryException;
 import ro.ubb.map.retea.exceptions.ValidationException;
+import ro.ubb.map.retea.util.paging.Page;
 
 import java.util.List;
 import java.util.Optional;
@@ -58,4 +60,17 @@ public interface UtilizatorService {
      * @throws IllegalArgumentException if the criterion is null
      */
     List<Utilizator> cautaUtilizatori(Predicate<Utilizator> criteriu);
+
+    /**
+     * Returns one page of users, ordered by id. The friends lists of the users are not filled in.
+     * A page after the last one is an empty page with the real total.
+     *
+     * @param pageNumber the number of the page, counted from 0
+     * @param pageSize   the maximum number of users on a page
+     * @return the users on the page and the total number of users
+     * @throws IllegalArgumentException      if {@code pageNumber} is negative or {@code pageSize} is not positive
+     * @throws UnsupportedOperationException if the users are not stored in a paging repository (not DATABASE)
+     * @throws RepositoryException           if the storage cannot be read
+     */
+    Page<Utilizator> getUtilizatoriPage(int pageNumber, int pageSize);
 }

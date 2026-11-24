@@ -1,9 +1,13 @@
 package ro.ubb.map.retea.service;
 
 import ro.ubb.map.retea.domain.Prietenie;
+import ro.ubb.map.retea.domain.Utilizator;
 import ro.ubb.map.retea.exceptions.EntityNotFoundException;
+import ro.ubb.map.retea.exceptions.RepositoryException;
 import ro.ubb.map.retea.exceptions.ServiceException;
 import ro.ubb.map.retea.exceptions.ValidationException;
+
+import ro.ubb.map.retea.util.paging.Page;
 
 import java.util.List;
 
@@ -41,4 +45,19 @@ public interface PrietenieService {
      * @return the list of friendships
      */
     List<Prietenie> getPrietenii();
+
+    /**
+     * Returns one page of the friends of a user, ordered by the id of the friend.
+     * A user without friends, or a page after the last one, gives an empty page with the real total.
+     *
+     * @param userId     the id of the user
+     * @param pageNumber the number of the page, counted from 0
+     * @param pageSize   the maximum number of friends on a page
+     * @return the friends on the page and the total number of friends
+     * @throws IllegalArgumentException      if {@code pageNumber} is negative or {@code pageSize} is not positive
+     * @throws EntityNotFoundException       if the user does not exist
+     * @throws UnsupportedOperationException if the friendships are not stored in a paging repository (not DATABASE)
+     * @throws RepositoryException           if the storage cannot be read
+     */
+    Page<Utilizator> getPrieteniPage(Long userId, int pageNumber, int pageSize);
 }

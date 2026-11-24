@@ -6,7 +6,10 @@ import ro.ubb.map.retea.domain.Tuple;
 import ro.ubb.map.retea.domain.Utilizator;
 import ro.ubb.map.retea.exceptions.EntityNotFoundException;
 import ro.ubb.map.retea.exceptions.ServiceException;
+import ro.ubb.map.retea.repository.PagingRepository;
 import ro.ubb.map.retea.repository.Repository;
+import ro.ubb.map.retea.util.paging.Page;
+import ro.ubb.map.retea.util.paging.Pageable;
 
 import java.util.List;
 import java.util.Map;
@@ -84,6 +87,19 @@ public class UtilizatorServiceImpl implements UtilizatorService {
     public List<Utilizator> cautaUtilizatori(Predicate<Utilizator> criteriu) {
         getUtilizatori();
         return repoUtilizatori.findAll(criteriu);
+    }
+
+    /**
+     * {@inheritDoc}
+     * The {@link Pageable} checks the arguments, so the repository is never asked for an invalid page.
+     */
+    @Override
+    public Page<Utilizator> getUtilizatoriPage(int pageNumber, int pageSize) {
+        Pageable pageable = new Pageable(pageNumber, pageSize);
+        if (repoUtilizatori instanceof PagingRepository<Long, Utilizator> paging) {
+            return paging.findAllOnPage(pageable);
+        }
+        throw new UnsupportedOperationException("Paginarea este disponibila doar pentru repository.type=DATABASE.");
     }
 
     private static void leagaPrieteni(Utilizator a, Utilizator b) {
