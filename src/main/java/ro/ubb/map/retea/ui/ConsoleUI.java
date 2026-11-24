@@ -1,6 +1,7 @@
 package ro.ubb.map.retea.ui;
 
 import ro.ubb.map.retea.domain.Utilizator;
+import ro.ubb.map.retea.exceptions.ConfigException;
 import ro.ubb.map.retea.exceptions.EntityNotFoundException;
 import ro.ubb.map.retea.exceptions.RepositoryException;
 import ro.ubb.map.retea.exceptions.ServiceException;
@@ -10,11 +11,13 @@ import ro.ubb.map.retea.service.ComunitateSociabila;
 import ro.ubb.map.retea.service.PrietenieService;
 import ro.ubb.map.retea.service.ReteaService;
 import ro.ubb.map.retea.service.UtilizatorService;
+import ro.ubb.map.retea.util.paging.Page;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Scanner;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -26,6 +29,7 @@ public class ConsoleUI implements UI {
     private PrietenieService prietenieService;
     private ReteaService reteaService;
     private Scanner scanner;
+    private int pageSize;
 
     /**
      * Creates the interface.
@@ -34,9 +38,15 @@ public class ConsoleUI implements UI {
      * @param prietenieService  the friendships service
      * @param reteaService      the network analysis service
      * @param scanner           the input source
+     * @param pageSize          the number of elements on a page in the paged lists (page.size, read by Main)
+     * @throws IllegalArgumentException if {@code pageSize} is not positive
      */
     public ConsoleUI(UtilizatorService utilizatorService, PrietenieService prietenieService,
-                     ReteaService reteaService, Scanner scanner) {
+                     ReteaService reteaService, Scanner scanner, int pageSize) {
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException("Marimea paginii trebuie sa fie pozitiva: " + pageSize + ".");
+        }
+        this.pageSize = pageSize;
         this.utilizatorService = utilizatorService;
         this.prietenieService = prietenieService;
         this.reteaService = reteaService;
@@ -61,7 +71,8 @@ public class ConsoleUI implements UI {
             String optiune = scanner.nextLine().trim();
             try {
                 mergeMai = executa(optiune);
-            } catch (ValidationException | ServiceException | EntityNotFoundException | RepositoryException e) {
+            } catch (ValidationException | ServiceException | EntityNotFoundException | RepositoryException
+                     | ConfigException | IllegalArgumentException e) {
                 System.out.println("Eroare: " + e.getMessage());
             } catch (UnsupportedOperationException e) {
                 System.out.println("Operatie indisponibila: " + e.getMessage());
@@ -93,6 +104,8 @@ public class ConsoleUI implements UI {
         System.out.println("6. Numar de comunitati");
         System.out.println("7. Cea mai sociabila comunitate");
         System.out.println("8. Cauta utilizatori");
+        System.out.println("9. Utilizatori pe pagini");
+        System.out.println("10. Prietenii unui utilizator pe pagini");
         System.out.println("0. Iesire");
         System.out.print("> ");
     }
@@ -124,6 +137,12 @@ public class ConsoleUI implements UI {
             case "8":
                 cautaUtilizatori();
                 break;
+            case "9":
+                navigheazaUtilizatori();
+                break;
+            case "10":
+                navigheazaPrieteni(citesteId("Id utilizator"));
+                break;
             case "0":
                 return false;
             default:
@@ -139,6 +158,67 @@ public class ConsoleUI implements UI {
     private void afiseazaUtilizator(Utilizator x) {
         System.out.println(x + " | prieteni: " + x.getPrieteni().size());
         x.getPrieteni().stream().map(prieten -> "    - " + prieten).forEach(System.out::println);
+    }
+
+    private void navigheazaUtilizatori() {
+        navigheaza(pagina -> utilizatorService.getUtilizatoriPage(pagina, pageSize), "Nu exista utilizatori.");
+    }
+
+    private void navigheazaPrieteni(Long idUtilizator) {
+        navigheaza(pagina -> prietenieService.getPrieteniPage(idUtilizator, pagina, pageSize),
+                "Utilizatorul nu are prieteni.");
+    }
+
+    /**
+     * Paged navigation: shows a page, then reads {@code n} (next), {@code p} (previous) or {@code 0} (back).
+     * The UI only keeps the number of the current page; the page and the total come from the service and
+     * are loaded again at every display, so the number of pages follows the changes of the data. The loop
+     * repeats until the user goes back (like the menu loop, it does not traverse a collection).
+     *
+     * @param incarca  loads the page with the given number (counted from 0)
+     * @param mesajGol the message shown when there is nothing to list
+     */
+    private void navigheaza(IntFunction<Page<Utilizator>> incarca, String mesajGol) {
+        int pagina = 0;
+        while (true) {
+            Page<Utilizator> rezultat = incarca.apply(pagina);
+            int totalPagini = rezultat.getTotalPages(pageSize);
+            if (totalPagini == 0) {
+                System.out.println(mesajGol);
+                return;
+            }
+            if (pagina >= totalPagini) {
+                // the data shrank: go to the last page that still exists
+                pagina = totalPagini - 1;
+                continue;
+            }
+            System.out.println("Pagina " + (pagina + 1) + " din " + totalPagini);
+            rezultat.getElementsOnPage().stream().map(u -> "  " + u).forEach(System.out::println);
+            System.out.print("n = urmatoarea, p = precedenta, 0 = inapoi: ");
+            if (!scanner.hasNextLine()) {
+                return;
+            }
+            switch (scanner.nextLine().trim()) {
+                case "n":
+                    if (pagina + 1 < totalPagini) {
+                        pagina++;
+                    } else {
+                        System.out.println("Aceasta este ultima pagina.");
+                    }
+                    break;
+                case "p":
+                    if (pagina > 0) {
+                        pagina--;
+                    } else {
+                        System.out.println("Aceasta este prima pagina.");
+                    }
+                    break;
+                case "0":
+                    return;
+                default:
+                    System.out.println("Optiune invalida.");
+            }
+        }
     }
 
     private void afiseazaCeaMaiSociabila() {

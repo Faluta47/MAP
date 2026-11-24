@@ -31,6 +31,7 @@ import java.util.Scanner;
  */
 public class Main {
     private static final int MAX_LUNGIME_NUME = 30;
+    private static final String PAGE_SIZE_KEY = "page.size";
 
     /**
      * Starts the application. A configuration error is shown as a message and ends the program.
@@ -49,6 +50,7 @@ public class Main {
     }
 
     private static UI construiesteUI(Properties config) {
+        int pageSize = citestePageSize(config);
         LoadWarnings warnings = new LoadWarnings();
         RepositoryFactory factory = new RepositoryFactory(config, warnings);
 
@@ -66,7 +68,30 @@ public class Main {
         UtilizatorService utilizatorService = new UtilizatorServiceImpl(repoUtilizatori, repoPrietenii);
         PrietenieService prietenieService = new PrietenieServiceImpl(repoUtilizatori, repoPrietenii);
         ReteaService reteaService = new ReteaServiceImpl(repoUtilizatori, repoPrietenii, warnings);
-        return new ConsoleUI(utilizatorService, prietenieService, reteaService, new Scanner(System.in));
+        return new ConsoleUI(utilizatorService, prietenieService, reteaService, new Scanner(System.in), pageSize);
+    }
+
+    /**
+     * Reads the page size of the paged lists from the configuration.
+     *
+     * @param config the application configuration
+     * @return the value of {@code page.size}, always positive
+     * @throws ConfigException if {@code page.size} is missing, not a whole number or not positive
+     */
+    static int citestePageSize(Properties config) {
+        String valoare = config.getProperty(PAGE_SIZE_KEY);
+        if (valoare == null || valoare.trim().isEmpty()) {
+            throw new ConfigException("Proprietatea '" + PAGE_SIZE_KEY + "' lipseste din configurare.");
+        }
+        try {
+            int marime = Integer.parseInt(valoare.trim());
+            if (marime <= 0) {
+                throw new ConfigException(PAGE_SIZE_KEY + " trebuie sa fie un numar pozitiv, nu '" + valoare.trim() + "'.");
+            }
+            return marime;
+        } catch (NumberFormatException e) {
+            throw new ConfigException(PAGE_SIZE_KEY + " trebuie sa fie un numar intreg, nu '" + valoare.trim() + "'.", e);
+        }
     }
 
     private static Properties incarcaConfig() {
