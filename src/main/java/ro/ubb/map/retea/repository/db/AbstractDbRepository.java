@@ -7,7 +7,11 @@ import ro.ubb.map.retea.validators.Validator;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Common part of the JDBC repositories: the connection settings, opening a connection and converting
@@ -68,6 +72,52 @@ abstract class AbstractDbRepository<ID, E extends Entity<ID>> implements Reposit
     protected static void requireNonNull(Object value, String message) {
         if (value == null) {
             throw new IllegalArgumentException(message);
+        }
+    }
+
+    /** Converts the current row of a {@link ResultSet} to an object. */
+    @FunctionalInterface
+    protected interface RowMapper<T> {
+        /**
+         * Converts the current row; it must not call {@code rs.next()}.
+         *
+         * @param rs the result set, positioned on a row
+         * @return the object built from the row
+         * @throws SQLException if a column cannot be read
+         */
+        T map(ResultSet rs) throws SQLException;
+    }
+
+    /**
+     * Reads the whole result set into a new list. A page must be fully read before its connection is
+     * closed, so it never holds a cursor. A {@link ResultSet} can only be traversed with {@code next()},
+     * so this is the one loop shared by the paged queries.
+     *
+     * @param rs     the result set, before its first row
+     * @param mapper converts a row to an object
+     * @param <T>    the type of the objects
+     * @return the objects, in the order of the rows
+     * @throws SQLException if a row cannot be read
+     */
+    protected static <T> List<T> readAll(ResultSet rs, RowMapper<T> mapper) throws SQLException {
+        List<T> rows = new ArrayList<>();
+        while (rs.next()) {
+            rows.add(mapper.map(rs));
+        }
+        return rows;
+    }
+
+    /**
+     * Runs a {@code SELECT count(*)} statement that is already prepared and has all its parameters set.
+     *
+     * @param ps the prepared statement; the caller closes it
+     * @return the counted number, as an int
+     * @throws SQLException if the statement fails
+     */
+    protected static int readCount(PreparedStatement ps) throws SQLException {
+        try (ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            return Math.toIntExact(rs.getLong(1));
         }
     }
 }
