@@ -1,9 +1,10 @@
-RETEA DE SOCIALIZARE - MAP Laborator 5 (persistenta in PostgreSQL cu JDBC; peste Lab 4)
-========================================================================================
+RETEA DE SOCIALIZARE - MAP Laborator 6 (paginare; peste Lab 5, persistenta in PostgreSQL cu JDBC)
+==================================================================================================
 
+Lab 6 adauga paginarea listelor (sectiunea 24, la finalul fisierului); tot ce mergea la Lab 5 merge in continuare.
 Lab 5 nu adauga functionalitati: aceleasi operatii, dar datele pot sta intr-o baza PostgreSQL, iar id-ul
 utilizatorilor este dat de STOCARE, nu de service (sectiunile 14-23 de la finalul fisierului). Sectiunile 1-13 sunt
-cele de la Lab 4, actualizate acolo unde Lab 5 le-a schimbat. Tag-uri git: lab3, lab4, lab5.
+cele de la Lab 4, actualizate acolo unde Lab 5 le-a schimbat. Tag-uri git: lab3, lab4, lab5, lab6.
 
 Lab 4 (refactorizare Java 8)
 
@@ -170,6 +171,7 @@ Constructor                      InMemoryRepository::new (RepositoryFactory), Ar
 
 7. BUCLE PASTRATE
 -----------------
+(Lab 6: vezi sectiunile 20 si 24 pentru lista actualizata a buclelor.)
 Singura bucla ramasa in domain/service/repository/ui: while (mergeMai) din ConsoleUI.run() (bucla meniului).
 Nu parcurge o colectie, ci repeta citirea comenzilor pana la "0" sau pana se termina intrarea. Backtracking-ul pentru
 cel mai lung drum a putut fi scris recursiv cu stream-uri (celMaiLungDrum), deci nu s-a mai pastrat nicio bucla pentru el.
@@ -364,7 +366,7 @@ versiunea veche). Interdictia pentru sfarsit de linie a ramas in validator.
 UtilizatorDbRepository.findAll si PrietenieDbRepository.findAll parcurg un ResultSet cu while (rs.next()). Este o
 exceptie justificata de la regula "fara bucle clasice": ResultSet nu e o colectie, ci un cursor care avanseaza
 doar cu next() si nu poate fi transformat in Stream fara a construi un iterator artificial. Restul codului ramane in
-stil cu stream-uri / Optional. Bucle ramase in src/main: while (mergeMai) din ConsoleUI + cele doua while (rs.next()).
+stil cu stream-uri / Optional. Bucle ramase in src/main la Lab 5: while (mergeMai) din ConsoleUI + cele doua while (rs.next()). Lab 6: vezi sectiunea 24.
 
 
 21. CE S-A SCHIMBAT FATA DE LAB 4  (git diff lab4 lab5 --stat -- src)
@@ -418,3 +420,84 @@ Groovy, .gitignore pentru config.properties, verificare/output_lab4_final.txt, d
 --------------
 verificare/output_lab4_final.txt = scenariul fix rulat in modul FILE la Lab 4; rularea Lab 5 in FILE difera doar prin
 mesajul nou "Utilizator adaugat cu id 11: #11 Test Nou" si prin data prieteniei adaugate (LocalDateTime.now()).
+
+
+24. LAB 6 - PAGINARE
+--------------------
+Cerinta: lista utilizatorilor si lista prietenilor unui utilizator pe pagini (page.size din config.properties),
+navigare inainte/inapoi, "Pagina x din y". Paginarea exista doar pentru repository.type=DATABASE.
+
+24.1 Paginarea pe straturi
+  util.paging.Pageable(pageNumber, pageSize)  - pagini numarate de la 0; constructorul arunca IllegalArgumentException
+                                                pentru pageNumber < 0 sau pageSize <= 0; getOffset() e long.
+  util.paging.Page<E>(List, total)            - tine o COPIE a listei (nu un cursor legat de ResultSet);
+                                                getTotalPages(pageSize) = (total + pageSize - 1) / pageSize, 0 pentru total 0.
+  repository.PagingRepository                 - extends Repository, adauga Page findAllOnPage(Pageable).
+  repository.FriendsPagingRepository          - Page<Utilizator> findFriendsOnPage(Long userId, Pageable).
+  UtilizatorDbRepository                      - implementeaza PagingRepository.
+  PrietenieDbRepository                       - implementeaza si FriendsPagingRepository.
+  UtilizatorService.getUtilizatoriPage(pageNumber, pageSize) si PrietenieService.getPrieteniPage(userId, pageNumber, pageSize).
+  ConsoleUI                                   - optiunile 9 si 10, submeniu n / p / 0; tine doar numarul paginii curente.
+  Main.citestePageSize(Properties)            - citeste page.size si il da UI-ului prin constructor.
+AbstractDbRepository are acum doua ajutoare comune: readAll(ResultSet, RowMapper) (citeste pagina complet intr-o lista,
+inainte sa se inchida conexiunea) si readCount(PreparedStatement).
+
+24.2 SQL
+  Utilizatori:   SELECT id, first_name, last_name FROM users ORDER BY id LIMIT ? OFFSET ?      +   SELECT count(*) FROM users
+  Prieteni:      SELECT u.id, u.first_name, u.last_name FROM friendships f
+                 JOIN users u ON u.id = CASE WHEN f.id1 = ? THEN f.id2 ELSE f.id1 END
+                 WHERE f.id1 = ? OR f.id2 = ? ORDER BY u.id LIMIT ? OFFSET ?              (userId de 3 ori, apoi pageSize, offset)
+                 SELECT count(*) FROM friendships WHERE id1 = ? OR id2 = ?
+  - Toate valorile (si LIMIT/OFFSET) sunt parametri ?, in PreparedStatement.
+  - OFFSET = pageNumber * pageSize: paginile sunt numarate de la 0, deci pagina 0 sare peste 0 randuri, pagina 1 peste
+    primele pageSize randuri etc. Se calculeaza in long ca sa nu depaseasca int.
+  - ORDER BY id (unic) e obligatoriu: fara el PostgreSQL nu garanteaza nicio ordine, deci paginile s-ar putea suprapune
+    sau ar sari elemente intre doua interogari.
+  - count(*) pe ACEEASI conexiune cu pagina: o singura conexiune per apel, iar pagina si totalul vin din aceeasi
+    stare a bazei (nu se deschide o a doua conexiune doar pentru numarare).
+  - CASE: o prietenie e stocata o singura data ca (id1, id2) cu id1 < id2, deci utilizatorul poate fi pe oricare
+    coloana. Prietenul este "cealalta" coloana: daca id1 = userId, e id2, altfel e id1. Count-ul nu are nevoie de JOIN:
+    fiecare rand din friendships (cu cheie straina spre users) da exact un prieten.
+
+24.3 Decizii
+  - Interfata separata FriendsPagingRepository: findFriendsOnPage interogheaza friendships, dar intoarce utilizatori,
+    deci nu se potriveste in PagingRepository<Tuple, Prietenie>. Service-ul depinde de interfata, nu de clasa concreta.
+  - Validarea in Pageable: nimeni nu poate construi o cerere invalida (nici service, nici repository, nici teste); service-ul
+    construieste Pageable si primeste IllegalArgumentException automat. UI-ul o afiseaza ca pe celelalte erori.
+  - FILE si MEMORY: paginarea NU e implementata. Service-ul verifica dupa tip (instanceof) si arunca
+    UnsupportedOperationException("Paginarea este disponibila doar pentru repository.type=DATABASE."), pe care ConsoleUI o
+    prinde deja ("Operatie indisponibila: ..."). Constructorii service-urilor si metodele din factory nu s-au schimbat.
+  - Total 0: UI-ul afiseaza "Nu exista utilizatori." / "Utilizatorul nu are prieteni.", nu "Pagina 1 din 0".
+  - Pagina dupa ultima: repository-ul si service-ul intorc o pagina goala cu totalul real, fara exceptie (OFFSET mare da 0
+    randuri). In UI nu se poate ajunge acolo cu n (nu depaseste ultima pagina); daca datele scad, UI-ul sare la ultima pagina.
+  - Prieteni: utilizator inexistent -> EntityNotFoundException (verificat in service); utilizator fara prieteni -> pagina goala.
+  - Elementele paginii se afiseaza cu toString() (#id prenume nume). Pagina nu umple getPrieteni(), de aceea nu se
+    foloseste afisarea de la optiunea 5 (ar arata "prieteni: 0").
+  - page.size: cheie noua in config.example.properties (3) si config.properties local. Lipsa, nenumerica sau <= 0 ->
+    ConfigException, afisata ca celelalte erori de configurare. UI-ul nu citeste configurarea.
+
+24.4 Bucle clasice pastrate in src/main
+  - while (mergeMai) din ConsoleUI.run() (meniul), while (true) din ConsoleUI.navigheaza (submeniul de pagini): nu
+    parcurg o colectie, repeta citirea comenzilor pana la "0" / sfarsitul intrarii.
+  - while (rs.next()): cele doua findAll (Lab 5, sectiunea 20) si readAll din AbstractDbRepository (Lab 6). Un ResultSet e
+    un cursor care avanseaza doar cu next(). Pentru paginare bucla e scrisa o singura data si folosita de ambele interogari.
+    In total: 3 bucle while (rs.next()) + 2 bucle de UI.
+
+24.5 Teste
+  PagingTest (unitare: Pageable, Page, service cu repository-uri false, page.size) si extinderea DbRepositoryTest
+  (integrare, sarite fara TEST_DB_URL / TEST_DB_USER / TEST_DB_PASSWORD).
+
+24.6 Scenariul de demonstratie (page.size=3, date din sql/seed.sql: 10 utilizatori, 10 prietenii)
+  1. repository.type=DATABASE, page.size=3. Optiunea 9: "Pagina 1 din 4" (#1, #2, #3). n -> pagina 2, n -> pagina 3,
+     n -> "Pagina 4 din 4" cu un singur element (#10); n -> "Aceasta este ultima pagina."; p ajunge inapoi; la pagina 1,
+     p -> "Aceasta este prima pagina."; 0 -> meniu.
+  2. Optiunea 10, id 8: prietenii 6, 7, 9 -> "Pagina 1 din 1" (3 elemente).
+  3. Optiunea 10, id 2: prietenii 1 si 3 (2 apare pe id2 in 1-2 si pe id1 in 2-3) -> "Pagina 1 din 1".
+  4. Optiunea 10, id 10: "Utilizatorul nu are prieteni." Optiunea 10, id 99: "Eroare: Utilizatorul 99 nu exista."
+  5. Optiunea 1 (adauga utilizator, #11): optiunea 9 -> tot 4 pagini (ultima cu 2). Mai adaug #12 -> ultima cu 3 elemente,
+     tot 4 pagini. Adaug #13 -> 5 pagini. Sterg #13 (optiunea 2) -> 4 pagini. In psql: SELECT count(*) FROM users;
+  6. repository.type=FILE (sau MEMORY): optiunile 9 si 10 -> "Operatie indisponibila: Paginarea este disponibila doar
+     pentru repository.type=DATABASE."; restul meniului merge ca la Lab 5. Se readuce config.properties la DATABASE.
+  7. page.size lipsa / abc / 0 in config.properties -> "Eroare de configurare: ..." la pornire.
+
+24.7 Ce s-a schimbat fata de Lab 5:   git diff lab5 lab6 --stat -- src
