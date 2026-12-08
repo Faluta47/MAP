@@ -67,7 +67,9 @@ public class StartApplication extends Application {
         }
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/ro/ubb/map/retea/gui/utilizatori-view.fxml"));
-        stage.setScene(new Scene(loader.load()));
+        stage.setScene(new Scene(loader.load(), 1000, 650));
+        stage.setMinWidth(700);
+        stage.setMinHeight(500);
         UtilizatorController controller = loader.getController();
         controller.setServices(utilizatorService, prietenieService, cererePrietenieService, pageSize);
         stage.setTitle("Retea sociala");

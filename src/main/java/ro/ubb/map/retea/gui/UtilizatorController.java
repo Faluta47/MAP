@@ -130,7 +130,7 @@ public class UtilizatorController implements Observer<EntityChangeEvent<Utilizat
         }
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource(FRIENDS_VIEW));
-            Stage stage = newWindow(loader, "Prieteni si cereri");
+            Stage stage = newWindow(loader, "Prieteni si cereri", 1000, 650, 700, 500);
             PrieteniCereriController controller = loader.getController();
             controller.setServices(selected, utilizatorService, prietenieService, cererePrietenieService, pageSize);
             stage.setOnHidden(e -> controller.dispose());
@@ -143,7 +143,7 @@ public class UtilizatorController implements Observer<EntityChangeEvent<Utilizat
     private void openEditWindow(Utilizator utilizator, String title) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource(EDIT_VIEW));
-            Stage stage = newWindow(loader, title);
+            Stage stage = newWindow(loader, title, 450, 350, 400, 300);
             stage.initModality(Modality.WINDOW_MODAL);
             EditUtilizatorController controller = loader.getController();
             controller.setService(utilizatorService, utilizator);
@@ -157,9 +157,12 @@ public class UtilizatorController implements Observer<EntityChangeEvent<Utilizat
         MessageAlert.showErrorMessage(window(), "Eroare de interfata", "Fereastra nu poate fi deschisa: " + e.getMessage());
     }
 
-    private Stage newWindow(FXMLLoader loader, String title) throws IOException {
+    private Stage newWindow(FXMLLoader loader, String title, double width, double height, double minWidth,
+                             double minHeight) throws IOException {
         Stage stage = new Stage();
-        stage.setScene(new Scene(loader.load()));
+        stage.setScene(new Scene(loader.load(), width, height));
+        stage.setMinWidth(minWidth);
+        stage.setMinHeight(minHeight);
         stage.setTitle(title);
         stage.initOwner(window());
         return stage;

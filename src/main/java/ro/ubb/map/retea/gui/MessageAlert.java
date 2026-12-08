@@ -1,6 +1,7 @@
 package ro.ubb.map.retea.gui;
 
 import javafx.scene.control.Alert;
+import javafx.scene.layout.Region;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Window;
 import ro.ubb.map.retea.exceptions.EntityNotFoundException;
@@ -80,6 +81,9 @@ public final class MessageAlert {
     private static Alert show(Window owner, Alert.AlertType type, String header, String message) {
         Alert alert = new Alert(type, message);
         alert.setHeaderText(header);
+        // long messages wrap and the dialog grows to fit them
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.getDialogPane().setMinWidth(420);
         if (owner != null) {
             alert.initOwner(owner);
         }
