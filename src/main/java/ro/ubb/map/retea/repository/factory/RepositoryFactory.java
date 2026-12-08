@@ -1,5 +1,6 @@
 package ro.ubb.map.retea.repository.factory;
 
+import ro.ubb.map.retea.domain.CererePrietenie;
 import ro.ubb.map.retea.domain.Entity;
 import ro.ubb.map.retea.domain.Prietenie;
 import ro.ubb.map.retea.domain.Tuple;
@@ -8,6 +9,7 @@ import ro.ubb.map.retea.exceptions.ConfigException;
 import ro.ubb.map.retea.repository.IdGenerator;
 import ro.ubb.map.retea.repository.LoadWarnings;
 import ro.ubb.map.retea.repository.Repository;
+import ro.ubb.map.retea.repository.db.CererePrietenieDbRepository;
 import ro.ubb.map.retea.repository.db.PrietenieDbRepository;
 import ro.ubb.map.retea.repository.db.UtilizatorDbRepository;
 import ro.ubb.map.retea.repository.file.FileRepository;
@@ -43,6 +45,8 @@ public class RepositoryFactory {
             new EnumMap<>(RepositoryType.class);
     private final Map<RepositoryType, Function<Validator<Prietenie>, Repository<Tuple<Long, Long>, Prietenie>>>
             prietenieCreators = new EnumMap<>(RepositoryType.class);
+    private final Map<RepositoryType, Function<Validator<CererePrietenie>, Repository<Long, CererePrietenie>>>
+            cererePrietenieCreators = new EnumMap<>(RepositoryType.class);
 
     /**
      * Creates the factory.
@@ -66,6 +70,12 @@ public class RepositoryFactory {
                 validator, PrietenieConverter::fromLine, PrietenieConverter::toLine, warnings));
         prietenieCreators.put(RepositoryType.DATABASE, validator -> new PrietenieDbRepository(validator,
                 required(DB_URL_KEY), required(DB_USER_KEY), present(DB_PASSWORD_KEY)));
+
+        // friend requests have no file format: only MEMORY and DATABASE are supported
+        cererePrietenieCreators.put(RepositoryType.MEMORY,
+                validator -> new InMemoryRepository<>(validator, IdGenerator.maxPlusOne()));
+        cererePrietenieCreators.put(RepositoryType.DATABASE, validator -> new CererePrietenieDbRepository(validator,
+                required(DB_URL_KEY), required(DB_USER_KEY), present(DB_PASSWORD_KEY)));
     }
 
     /**
@@ -88,6 +98,17 @@ public class RepositoryFactory {
      */
     public Repository<Tuple<Long, Long>, Prietenie> createPrietenieRepository(Validator<Prietenie> validator) {
         return create(prietenieCreators, validator);
+    }
+
+    /**
+     * Creates the friend requests repository, with the same persistence type as the users repository.
+     *
+     * @param validator the friend requests validator
+     * @return a repository of the configured type
+     * @throws ConfigException if a needed property is missing, or the type is unknown or is FILE
+     */
+    public Repository<Long, CererePrietenie> createCererePrietenieRepository(Validator<CererePrietenie> validator) {
+        return create(cererePrietenieCreators, validator);
     }
 
     /**

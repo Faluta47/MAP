@@ -8,6 +8,9 @@ import ro.ubb.map.retea.exceptions.ServiceException;
 import ro.ubb.map.retea.exceptions.ValidationException;
 import ro.ubb.map.retea.repository.FriendsPagingRepository;
 import ro.ubb.map.retea.repository.Repository;
+import ro.ubb.map.retea.util.event.EntityChangeEvent;
+import ro.ubb.map.retea.util.event.EntityChangeEventType;
+import ro.ubb.map.retea.util.observer.ObservableImpl;
 import ro.ubb.map.retea.util.paging.Page;
 import ro.ubb.map.retea.util.paging.Pageable;
 
@@ -17,7 +20,8 @@ import java.util.stream.Collectors;
 /**
  * Default implementation of {@link PrietenieService}.
  */
-public class PrietenieServiceImpl implements PrietenieService {
+public class PrietenieServiceImpl extends ObservableImpl<EntityChangeEvent<Prietenie>>
+        implements PrietenieService {
     private Repository<Long, Utilizator> repoUtilizatori;
     private Repository<Tuple<Long, Long>, Prietenie> repoPrietenii;
 
@@ -45,6 +49,7 @@ public class PrietenieServiceImpl implements PrietenieService {
         repoPrietenii.save(p).ifPresent(existenta -> {
             throw new ServiceException("Prietenia exista deja.");
         });
+        notifyObservers(new EntityChangeEvent<>(EntityChangeEventType.ADD, p));
         return p;
     }
 
@@ -54,8 +59,10 @@ public class PrietenieServiceImpl implements PrietenieService {
         if (id1 == null || id2 == null) {
             throw new ValidationException("Id-urile utilizatorilor nu pot fi null.");
         }
-        return repoPrietenii.delete(new Prietenie(id1, id2).getId())
+        Prietenie stearsa = repoPrietenii.delete(new Prietenie(id1, id2).getId())
                 .orElseThrow(() -> new EntityNotFoundException("Prietenia " + id1 + " - " + id2 + " nu exista."));
+        notifyObservers(new EntityChangeEvent<>(EntityChangeEventType.DELETE, stearsa));
+        return stearsa;
     }
 
     /** {@inheritDoc} */

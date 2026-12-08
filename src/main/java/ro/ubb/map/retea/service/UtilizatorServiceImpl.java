@@ -8,6 +8,9 @@ import ro.ubb.map.retea.exceptions.EntityNotFoundException;
 import ro.ubb.map.retea.exceptions.ServiceException;
 import ro.ubb.map.retea.repository.PagingRepository;
 import ro.ubb.map.retea.repository.Repository;
+import ro.ubb.map.retea.util.event.EntityChangeEvent;
+import ro.ubb.map.retea.util.event.EntityChangeEventType;
+import ro.ubb.map.retea.util.observer.ObservableImpl;
 import ro.ubb.map.retea.util.paging.Page;
 import ro.ubb.map.retea.util.paging.Pageable;
 
@@ -21,7 +24,8 @@ import java.util.stream.Collectors;
 /**
  * Default implementation of {@link UtilizatorService}.
  */
-public class UtilizatorServiceImpl implements UtilizatorService {
+public class UtilizatorServiceImpl extends ObservableImpl<EntityChangeEvent<Utilizator>>
+        implements UtilizatorService {
     private Repository<Long, Utilizator> repoUtilizatori;
     private Repository<Tuple<Long, Long>, Prietenie> repoPrietenii;
 
@@ -47,7 +51,25 @@ public class UtilizatorServiceImpl implements UtilizatorService {
         repoUtilizatori.save(u).ifPresent(existent -> {
             throw new ServiceException("Utilizatorul " + existent.getId() + " exista deja.");
         });
+        notifyObservers(new EntityChangeEvent<>(EntityChangeEventType.ADD, u));
         return u;
+    }
+
+    /**
+     * {@inheritDoc}
+     * The event carries the user after the change and a copy of the user before it.
+     */
+    @Override
+    public Utilizator modificaUtilizator(Long id, String prenume, String nume) {
+        Utilizator vechi = repoUtilizatori.findOne(id).orElseThrow(() -> neexistent(id));
+        Utilizator nou = new Utilizator(prenume, nume);
+        nou.setId(id);
+        nou.setUsername(vechi.getUsername());
+        repoUtilizatori.update(nou).ifPresent(negasit -> {
+            throw neexistent(id);
+        });
+        notifyObservers(new EntityChangeEvent<>(EntityChangeEventType.UPDATE, nou, vechi));
+        return nou;
     }
 
     /** {@inheritDoc} */
@@ -59,7 +81,9 @@ public class UtilizatorServiceImpl implements UtilizatorService {
                 .stream()
                 .map(Entity::getId)
                 .forEach(repoPrietenii::delete);
-        return repoUtilizatori.delete(id).orElseThrow(() -> neexistent(id));
+        Utilizator sters = repoUtilizatori.delete(id).orElseThrow(() -> neexistent(id));
+        notifyObservers(new EntityChangeEvent<>(EntityChangeEventType.DELETE, sters));
+        return sters;
     }
 
     /** {@inheritDoc} */

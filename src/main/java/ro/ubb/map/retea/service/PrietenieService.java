@@ -7,14 +7,17 @@ import ro.ubb.map.retea.exceptions.RepositoryException;
 import ro.ubb.map.retea.exceptions.ServiceException;
 import ro.ubb.map.retea.exceptions.ValidationException;
 
+import ro.ubb.map.retea.util.event.EntityChangeEvent;
+import ro.ubb.map.retea.util.observer.Observable;
 import ro.ubb.map.retea.util.paging.Page;
 
 import java.util.List;
 
 /**
  * Business logic for friendships: add and delete, with the related checks.
+ * Observers are notified after every successful add or delete.
  */
-public interface PrietenieService {
+public interface PrietenieService extends Observable<EntityChangeEvent<Prietenie>> {
 
     /**
      * Adds a friendship (1-2 is the same as 2-1).

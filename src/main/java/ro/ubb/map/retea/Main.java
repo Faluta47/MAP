@@ -49,17 +49,27 @@ public class Main {
         ui.run();
     }
 
+    /**
+     * Builds the users validator: the basic rules plus the maximum length of the last name. Shared by
+     * the console and the graphical interface.
+     *
+     * @return the validator of the users
+     */
+    static Validator<Utilizator> utilizatorValidator() {
+        // extra rule written as a lambda and chained to the existing validator (no new class)
+        return new UtilizatorValidator().andThen(u -> {
+            if (u.getNume().trim().length() > MAX_LUNGIME_NUME) {
+                throw new ValidationException("Numele poate avea cel mult " + MAX_LUNGIME_NUME + " caractere.");
+            }
+        });
+    }
+
     private static UI construiesteUI(Properties config) {
         int pageSize = citestePageSize(config);
         LoadWarnings warnings = new LoadWarnings();
         RepositoryFactory factory = new RepositoryFactory(config, warnings);
 
-        // extra rule written as a lambda and chained to the existing validator (no new class)
-        Validator<Utilizator> utilizatorValidator = new UtilizatorValidator().andThen(u -> {
-            if (u.getNume().trim().length() > MAX_LUNGIME_NUME) {
-                throw new ValidationException("Numele poate avea cel mult " + MAX_LUNGIME_NUME + " caractere.");
-            }
-        });
+        Validator<Utilizator> utilizatorValidator = utilizatorValidator();
         Repository<Long, Utilizator> repoUtilizatori = factory.createUtilizatorRepository(utilizatorValidator);
         // the friendship validator checks that the users exist, so it receives the users repository
         Validator<Prietenie> prietenieValidator = new PrietenieValidator(repoUtilizatori);
@@ -94,7 +104,13 @@ public class Main {
         }
     }
 
-    private static Properties incarcaConfig() {
+    /**
+     * Reads {@code config.properties} from the classpath.
+     *
+     * @return the application configuration
+     * @throws ConfigException if the file is missing or cannot be read
+     */
+    static Properties incarcaConfig() {
         Properties config = new Properties();
         try (InputStream in = Main.class.getResourceAsStream("/config.properties")) {
             if (in == null) {

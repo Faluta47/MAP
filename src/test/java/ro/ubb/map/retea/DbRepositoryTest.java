@@ -5,23 +5,33 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ro.ubb.map.retea.domain.CererePrietenie;
 import ro.ubb.map.retea.domain.Prietenie;
+import ro.ubb.map.retea.domain.StatusCerere;
 import ro.ubb.map.retea.domain.Tuple;
 import ro.ubb.map.retea.domain.Utilizator;
 import ro.ubb.map.retea.exceptions.RepositoryException;
+import ro.ubb.map.retea.exceptions.ServiceException;
 import ro.ubb.map.retea.exceptions.ValidationException;
 import ro.ubb.map.retea.repository.Repository;
+import ro.ubb.map.retea.repository.db.CererePrietenieDbRepository;
 import ro.ubb.map.retea.repository.db.PrietenieDbRepository;
 import ro.ubb.map.retea.repository.db.UtilizatorDbRepository;
 import ro.ubb.map.retea.util.paging.Page;
 import ro.ubb.map.retea.util.paging.Pageable;
+import ro.ubb.map.retea.service.CererePrietenieService;
+import ro.ubb.map.retea.service.CererePrietenieServiceImpl;
 import ro.ubb.map.retea.service.PrietenieService;
 import ro.ubb.map.retea.service.PrietenieServiceImpl;
 import ro.ubb.map.retea.service.UtilizatorService;
 import ro.ubb.map.retea.service.UtilizatorServiceImpl;
+import ro.ubb.map.retea.validators.CererePrietenieValidator;
 import ro.ubb.map.retea.validators.PrietenieValidator;
 import ro.ubb.map.retea.validators.UtilizatorValidator;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -77,8 +87,9 @@ class DbRepositoryTest {
     }
 
     @BeforeEach
-    void reface() throws SQLException {
+    void reface() throws SQLException, IOException {
         try (Connection c = DriverManager.getConnection(url, user, password); Statement st = c.createStatement()) {
+            st.execute("DROP TABLE IF EXISTS friend_requests");
             st.execute("DROP TABLE IF EXISTS friendships");
             st.execute("DROP TABLE IF EXISTS users");
             st.execute("CREATE TABLE users (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
@@ -87,6 +98,8 @@ class DbRepositoryTest {
                     + " PRIMARY KEY (id1, id2), CHECK (id1 < id2),"
                     + " FOREIGN KEY (id1) REFERENCES users(id) ON DELETE CASCADE,"
                     + " FOREIGN KEY (id2) REFERENCES users(id) ON DELETE CASCADE)");
+            // the real Lab 7 script, so the test also checks it
+            st.execute(Files.readString(Path.of("sql", "friend_requests.sql")));
         }
         repoU = new UtilizatorDbRepository(new UtilizatorValidator(), url, user, password);
         repoP = new PrietenieDbRepository(new PrietenieValidator(repoU), url, user, password);
@@ -365,5 +378,44 @@ class DbRepositoryTest {
         ps.adaugaPrietenie(a.getId(), b.getId());
         assertEquals(1, us.getUtilizatoriPage(0, 5).getElementsOnPage().stream().limit(1).count());
         assertEquals(List.of(a.getId()), ids(ps.getPrieteniPage(b.getId(), 0, 5)));
+    }
+
+    @Test
+    void cererileSeSalveazaSiAprobareaAdaugaPrietenia() {
+        Utilizator a = salveaza("Ion", "Pop");
+        Utilizator b = salveaza("Ana", "Ene");
+        CererePrietenieDbRepository repoC =
+                new CererePrietenieDbRepository(new CererePrietenieValidator(), url, user, password);
+        PrietenieService prietenii = new PrietenieServiceImpl(repoU, repoP);
+        CererePrietenieService service = new CererePrietenieServiceImpl(repoU, repoP, repoC, prietenii);
+
+        CererePrietenie cerere = service.trimiteCerere(a.getId(), b.getId());
+        assertEquals(StatusCerere.PENDING, repoC.findOne(cerere.getId()).orElseThrow().getStatus());
+        assertThrows(ServiceException.class, () -> service.trimiteCerere(b.getId(), a.getId()));
+
+        service.raspunde(cerere.getId(), b.getId(), true);
+        assertEquals(StatusCerere.APPROVED, repoC.findOne(cerere.getId()).orElseThrow().getStatus());
+        assertEquals(1, prietenii.getPrietenii().size());
+        assertThrows(ServiceException.class, () -> service.raspunde(cerere.getId(), b.getId(), false));
+    }
+
+    @Test
+    void stergereaUtilizatoruluiStergeCererileLuiPrinCascade() {
+        Utilizator a = salveaza("Ion", "Pop");
+        Utilizator b = salveaza("Ana", "Ene");
+        CererePrietenieDbRepository repoC =
+                new CererePrietenieDbRepository(new CererePrietenieValidator(), url, user, password);
+        CererePrietenie cerere = new CererePrietenie(a.getId(), b.getId());
+        assertFalse(repoC.save(cerere).isPresent());
+        repoU.delete(b.getId());
+        assertTrue(repoC.findOne(cerere.getId()).isEmpty());
+    }
+
+    @Test
+    void cerereCatreUtilizatorInexistentEsueazaCuRepositoryException() {
+        Utilizator a = salveaza("Ion", "Pop");
+        CererePrietenieDbRepository repoC =
+                new CererePrietenieDbRepository(new CererePrietenieValidator(), url, user, password);
+        assertThrows(RepositoryException.class, () -> repoC.save(new CererePrietenie(a.getId(), 999L)));
     }
 }
